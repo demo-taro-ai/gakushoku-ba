@@ -58,6 +58,7 @@ p{margin:8px 0}
 .say{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin:12px 0}
 .say .who{font-size:12px;color:var(--muted)}
 .qh{font-weight:700;margin:22px 0 6px;font-size:16px}
+.qh .qbg{font-weight:400}
 .qh .qn{display:inline-block;background:var(--ctr);color:var(--ctr-text);border-radius:6px;font-size:12px;padding:0 8px;margin-right:6px}
 .opts{display:grid;gap:8px;margin:8px 0}
 .opt{display:block;width:100%;text-align:left;background:var(--surface);color:var(--text);border:2px solid var(--line);border-radius:12px;padding:10px 14px;font:inherit;cursor:pointer}
@@ -69,6 +70,8 @@ p{margin:8px 0}
 .opt .d{font-size:13px;color:var(--muted);display:block;margin-top:2px}
 .btn{display:inline-block;background:var(--accent);color:var(--accent-text);border:0;border-radius:10px;padding:12px 20px;font:inherit;font-weight:700;cursor:pointer;min-width:140px}
 .btn:disabled{opacity:.4;cursor:default}
+.btn.small{min-width:0;padding:6px 12px;font-size:13px;font-weight:400}
+.resume p{margin:0 0 8px}
 .btn.ghost{background:transparent;color:var(--accent);border:1.5px solid var(--accent)}
 .actions{display:flex;gap:10px;flex-wrap:wrap;margin:18px 0}
 .fb{border-radius:12px;padding:12px 14px;margin:14px 0;background:var(--surface);border:1px solid var(--line)}
@@ -407,6 +410,7 @@ async function flush(){
     if(!j.ok && j.retry) retry=true;
   }catch(e){ retry=true; }
   sending=false;
+  saveState();
   if(retry){
     sendQ.unshift(...batch.filter(it=>++it.n<6));
     setTimeout(flush, 3000+Math.random()*5000);
@@ -468,6 +472,30 @@ const init = () => ({
 let S = init();
 const history = [];
 let entrySnap = JSON.stringify(S);
+
+// ---- 進み具合の保存（同じ端末・同じブラウザなら、開き直しても続きから）----
+// 画面を描くたびに端末へ保存する。送る前の回答（sendQ）も保存し、開き直したら送り直す。
+// 状態の形を変えたら SAVE_VER を上げる（古い保存は読まずに最初から）。
+const SAVE_KEY = "gakushoku_ba_state", SAVE_VER = 1;
+let resumed = false, resetArmed = false;
+function saveState(){
+  try{ localStorage.setItem(SAVE_KEY, JSON.stringify({v:SAVE_VER, S, h:history, e:entrySnap, q:sendQ})); }catch(e){}
+}
+function loadState(){
+  try{
+    const d = JSON.parse(localStorage.getItem(SAVE_KEY) || "null");
+    if(!d || d.v !== SAVE_VER || !d.S || !R[d.S.screen]) return;
+    if(Array.isArray(d.q) && d.q.length){ sendQ.push(...d.q); flush(); }
+    if(d.S.screen === "intro") return;
+    S = Object.assign(init(), d.S);
+    history.push(...(d.h || [])); entrySnap = d.e || JSON.stringify(S);
+    resumed = true;
+  }catch(e){}
+}
+function resumeNote(){
+  if(!resumed) return "";
+  return `<div class="fb resume"><p>前回の続きから表示しています。</p><button class="btn ghost small" data-act="reset">${resetArmed ? "もう一度押すと、最初からになります" : "最初からやり直す"}</button></div>`;
+}
 
 // ---- 手持ちのカード（選んだ内容から求める）----
 function cardKeys(){ return (S.first?[S.first]:[]).concat(S.iv); }
@@ -577,6 +605,7 @@ function weaknesses(){
 
 // ============ 画面の流れ ============
 function go(screen){
+  resumed = false;
   history.push(entrySnap);
   S.screen = screen; S.decided = false; S.newCards = [];
   if(screen==="s3a"){ S.quizIds = QUIZ_ORDER.filter(reqAvail).slice(0,3); }
@@ -587,6 +616,7 @@ function go(screen){
 }
 function back(){
   if(!history.length) return;
+  resumed = false;
   entrySnap = history.pop(); S = JSON.parse(entrySnap);
   render(); window.scrollTo(0,0);
 }
@@ -902,7 +932,7 @@ const $ = s=>document.querySelector(s);
 const esc = s=>String(s).replace(/[&<>"]/g,ch=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[ch]));
 const opt = (act,sel,t,d,dis)=>`<button class="opt ${sel?"sel":""}" data-act="${act}" ${dis?"disabled":""}><span class="t">${t}</span>${d?`<span class="d">${d}</span>`:""}</button>`;
 const chip = (act,sel,t,dis,cls="")=>`<button class="chip ${cls} ${sel?"sel":""}" data-act="${act}" ${dis?"disabled":""}>${t}</button>`;
-const qh = (n,t,sub)=>`<div class="qh"><span class="qn">Q${n}</span>${t}</div>${sub?`<p class="muted">${sub}</p>`:""}`;
+const qh = (n,t,sub,bg)=>`<div class="qh"><span class="qn">Q${n}</span>${bg?`<span class="qbg">${bg}</span>`:""}${t}</div>${sub?`<p class="muted">${sub}</p>`:""}`;
 const blockNow = ()=> S.screen==="s5" ? 7 : (BLOCK[S.screen]||0);
 const lit = id => LIT[id] <= blockNow();
 function kaBoxes(){
@@ -994,12 +1024,12 @@ R.s1 = ()=>{
   }
   return `${stHead()}${kaBoxes()}
   <div class="say"><div class="who">学生課の課長</div>とにかく昼が大変なんです。行列もすごいし、席も空いていないし、最近は学食を使わない学生も増えたと生協さんが言っていて……。</div>
-  ${qh(1,"結論を出す前に、最初の一手として何をしますか？","時間は限られているので、1つだけ選びます。選ばなかった情報は、後の聞き取りで補えます。")}
+  ${qh(1,"最初に、どこから集めますか？","時間は限られているので、1つだけ選びます。選ばなかった情報は、後の聞き取りで補えます。","課長から「昼の学食が大変」と相談されました。解決策を決める前に、まず状況をつかむ情報を集めます。")}
   <div class="opts">${Object.entries(FIRST).map(([k,f])=>opt("fm:"+k,S.first===k,f.t,"得られること："+f.gain+"<br>得られないこと："+f.lose,d)).join("")}</div>
   ${S.first?infoCardHtml(cardOf(S.first)):""}
-  ${qh(2,"この相談の「問題」をどう定義しますか？")}
+  ${qh(2,"どれにしますか？","","相談には、行列・席・学食離れの3つの困りごとが混ざっています。何を目指すかをはっきりさせるため、1つを「問題」に決めます。")}
   <div class="opts">${Object.entries(GOALS).map(([k,g])=>opt("pb:"+k,S.prob===k,g.t,g.d+"<br>"+g.heavy,d)).join("")}</div>
-  ${qh(3,"目指す状態に近づいたかを、何で測りますか？","現状と目指す状態の差を、数字で言えるようにします。")}
+  ${qh(3,"何を物差しにして測りますか？","","解決策の効果を後で確かめるには、今と目指す状態の差を数字で示す必要があります。")}
   <div class="chips">${Object.entries(MEAS).map(([k,t])=>chip("ms:"+k,S.measure===k,t,d,"sq")).join("")}</div>
   ${d?fb+nav("Stage 2へ","to:s2a",true):nav("決定","decide:s1",!!S.first&&!!S.prob&&!!S.measure)}`;
 };
@@ -1033,9 +1063,9 @@ R.s2a = ()=>{
   return `${stHead()}${kaBoxes()}
   <p>聞き取りは合計6回できます。1回は「1人の相手に、1つの方法で聞くこと」です。まず4回を計画して実施し、結果を見てから残り2回を決めます。</p>
   ${S.first?`<p class="muted">Stage 1の最初の一手で得た情報（${esc(FIRST[S.first].label)}）は、手持ちのカードに入っています。</p>`:""}
-  ${qh(1,"この4回で、一番知りたいことは何ですか？","目的を決めてから相手と方法を選ぶと、結果と照らして計画を見直せます。")}
+  ${qh(1,"どれにしますか？","目的を決めてから相手と方法を選ぶと、結果と照らして計画を見直せます。","聞き取りは6回まで。まず4回を計画します。相手と方法を選ぶ前に、この4回で一番知りたいことを決めます。")}
   <div class="opts">${Object.entries(PUR).map(([k,p])=>opt("pu:"+k,S.purpose===k,p.t,p.d,d)).join("")}</div>
-  ${qh(2,"誰に、どの方法で聞きますか？（4回）")}
+  ${qh(2,"誰に、どの方法で聞きますか？","","一番知りたいことを得るために、聞く相手と方法を4回分選びます。相手によって、使える方法と聞ける人数が違います。")}
   ${d?"":matrixHtml(4)}
   ${d?fb+nav("計画を見直す（次へ）","to:s2b",true):nav("この4回を実施する","decide:s2a",!!S.purpose&&S.plan.length===4)}`;
 };
@@ -1060,9 +1090,9 @@ R.s2b = ()=>{
   return `${stHead()}${kaBoxes()}
   <p>最初の4回の結果が、手持ちのカードに入りました。計画を見直して、残り2回を決めます。</p>
   ${doneTableHtml()}
-  ${qh(1,"今の情報で、一番足りないのは何ですか？","手持ちの情報カードを見て選びます。")}
+  ${qh(1,"何が足りませんか？","手持ちの情報カードを見て選びます。","4回の聞き取りで、情報カードが集まりました。残りの2回で補うために、まず今の情報で一番足りない点を見つけます。")}
   <div class="opts">${Object.entries(GAPS).map(([k,g])=>opt("gp:"+k,S.gap===k,g.t,"",d)).join("")}${opt("gp:none",S.gap==="none","足りない点は特にない","",d)}</div>
-  ${qh(2,"残りの2回で、誰に、どの方法で聞きますか？")}
+  ${qh(2,"誰に、どの方法で聞きますか？","","見つけた足りない点を補うために、残りの2回で聞く相手と方法を選びます。")}
   ${d?"":matrixHtml(2)}
   ${d?fb+nav("Stage 3へ","to:s3a",true):nav("この2回を実施する","decide:s2b",!!S.gap&&S.plan.length===2)}`;
 };
@@ -1082,7 +1112,7 @@ R.s3a = ()=>{
   return `${stHead()}${kaBoxes()}
   <p>手持ちの情報カードから、要求カードを作ります。要求カードには、<b>出所</b>（元になった情報カード）と<b>種類</b>が付きます。聞いていない相手のことは、要求の候補に出てきません。</p>
   <p class="muted">今の手持ちから作れる要求の候補は${reqList().length}件です。そのうち3件を、種類に分けてみましょう。</p>
-  ${qh("1〜3","次の要求は、どの種類にあたりますか？")}
+  ${qh("1〜3","次の要求は、どの種類にあたりますか？","","要求を種類に分けると、誰のための要求か、何がどれだけ必要かが整理できます。")}
   ${items}
   ${d?`<div class="fb ${right>=2?"good":"warn"}"><h3>${right} / 3 件を整理できました</h3><p>種類を整理できなかった要求には「要整理」の印がつきます。カードは使えますが、種類が未確定なので、Mustにしても、解決策の組み合わせが満たすかどうかを判定できません（判定は「？」になります）。</p><p class="muted">種類に分けると、「誰のための要求か」「システムに何をさせるか」「どのくらいの品質が必要か」が整理できます。</p></div>`+nav("次へ（優先順位をつける）","to:s3b",true):nav("答え合わせ","decide:s3a",done)}`;
 };
@@ -1098,12 +1128,12 @@ R.s3b = ()=>{
   }
   return `${stHead()}${kaBoxes()}
   <p>要求カードに、優先順位をつけます。手持ちの情報から作れる要求は${cand.length}件あります。</p>
-  ${qh(1,"絶対に外せない「Must」を、3つまで選んでください")}
+  ${qh(1,"どれにしますか？","","集めた情報から、要求の候補ができました。全部は実現できません。そこで、解決策が必ず満たす要求「Must」を3つまで選びます。")}
   <p class="muted">選択中：${S.musts.length} / 3</p>
   <div class="opts">${cand.map(r=>opt("mu:"+r,S.musts.includes(r),REQS[r].t,typeLabel(r)+"｜"+reqSource(r),d)).join("")}</div>
-  ${qh(2,"「今回はやらない（Won't）」を、1つ選んでください","Must以外から選びます。")}
+  ${qh(2,"どれにしますか？","","やらないことを先に決めておくと、後から範囲が広がるのを防げます。Must以外から「今回はやらない（Won't）」を1つ選びます。")}
   <div class="chips">${other.map(r=>chip("wn:"+r,S.wont===r,REQS[r].t,d,"sq")).join("")}${chip("wn:none",S.wont==="none","Won'tにするものはない",d,"sq")}</div>
-  ${qh(3,"優先順位は、何を基準に決めましたか？")}
+  ${qh(3,"何を基準に決めましたか？","","Mustにした理由を関係者に説明できるように、優先順位をつけた基準をはっきりさせます。")}
   <div class="chips">${Object.entries(CRIT).map(([k,t])=>chip("cr:"+k,S.crit===k,t,d,"sq")).join("")}</div>
   ${d?fb+nav("次へ（解決策の部品を選ぶ）","to:s3c",true):nav("決定","decide:s3b",S.musts.length>=1&&!!S.wont&&!!S.crit)}`;
 };
@@ -1133,16 +1163,16 @@ R.s3c = ()=>{
   const centers=S.parts.map(k=>chip("ce:"+k,S.center===k,PARTS[k].s+(PARTS[k].ctr?"":"（補助専用）"),d||!PARTS[k].ctr,"sq")).join("");
   return `${stHead()}${kaBoxes()}
   <p>解決策は「部品」として並んでいます。<b>最大3つ</b>を組み合わせて提案にします。部品ごとに、費用・効き始め・前提が違います。</p>
-  ${qh(1,"部品を、3つまで選んでください")}
+  ${qh(1,"どれを選びますか？","","Mustを満たす解決策を、部品の組み合わせで作ります。費用・効き始め・前提を見比べて、部品を3つまで選びます。")}
   <p class="muted">選択中：${S.parts.length} / 3　${locked?`🔒 まだ情報が足りず、選べない部品が${locked}つあります。`:"🔓 集めた情報のおかげで、すべての部品が選べます。"}</p>
   <div class="opts">${PART_ORDER.map(k=>{
     const lk=!avail(k);
     const dis=d||lk||(!S.parts.includes(k)&&S.parts.length>=3);
     return opt("pa:"+k,S.parts.includes(k),PARTS[k].s+(lk?" 🔒":""),lk?"選べない理由："+PARTS[k].lockWhy:partDesc(k),dis);}).join("")}</div>
-  ${qh(2,"3つのうち、中心にする部品を1つ決めてください","補助専用の部品は、中心にできません。")}
+  ${qh(2,"どれを中心にしますか？","補助専用の部品は、中心にできません。","結末は中心にした部品で決まります。選んだ3つのうち、問題に一番効かせる部品を中心に1つ決めます。")}
   ${S.parts.length?`<div class="chips">${centers}</div>`:`<p class="muted">部品を選ぶと、ここに出ます。</p>`}
   ${S.parts.length&&!S.parts.some(k=>PARTS[k].ctr)?`<p class="muted">⚠ 選んだ部品は補助専用のものだけです。中心にできる部品を1つ以上入れてください。</p>`:""}
-  ${qh(3,"この組み合わせで、一番心配な点は何ですか？")}
+  ${qh(3,"一番心配な点はどれですか？","","提案の前に、この組み合わせで起きそうな問題を挙げておきます。")}
   <div class="chips">${Object.entries(WORRY).map(([k,t])=>chip("wo:"+k,S.worry===k,t,d,"sq")).join("")}</div>
   ${partsPanel()}
   ${fb}
@@ -1162,12 +1192,12 @@ R.s3d = ()=>{
   <p>ここまでを、提案にまとめます。まず、手持ちのカードを相手×方法の表で見てみましょう。</p>
   ${doneTableHtml()}
   <p>提案：<b>${S.parts.map(k=>PARTS[k].s+(k===S.center?"（中心）":"")).join("＋")}</b></p>
-  ${qh(1,"この提案の根拠にする情報カードを、3枚まで選んでください")}
+  ${qh(1,"どれにしますか？","","課長に提案を通すには、選んだ理由を示す情報が要ります。根拠にする情報カードを3枚まで選びます。")}
   <p class="muted">選択中：${S.evid.length} / 3。カードの人数と深さも見て選びます。</p>
   <div class="opts">${ic.map(k=>opt("ev1:"+k.key,S.evid.includes(k.key),esc(k.label),esc(k.text)+"　（"+(k.n||"")+"・"+(k.dep||"")+"）",d||(!S.evid.includes(k.key)&&S.evid.length>=3))).join("")}</div>
-  ${qh(2,"この提案の弱点に、どう対応しますか？")}
+  ${qh(2,"提案を通すために、この弱点にどう対応しますか？","","提案を課長に出す前に、聞いていない相手がいるなどの弱点が見つかりました。")}
   ${S.evid.length?wkBlock:`<p class="muted">根拠のカードを選ぶと、弱点が出ます。</p>`}
-  ${qh(3,"提案の要点を、100字程度で書いてください","上の選択を、自分の言葉でまとめます。この文章は端末の中だけに保存され、サーバーには送られません。")}
+  ${qh(3,"何をするか、なぜか、弱点にどう備えるかを、100字程度で書いてください","上の選択を、自分の言葉でまとめます。この文章は端末の中だけに保存され、サーバーには送られません。","課長がすぐ判断できるように、提案の要点をまとめます。")}
   <textarea class="pt" id="ptext" maxlength="300" placeholder="例：○○を中心に、△△を組み合わせて提案する。根拠は……。弱点は……なので、……する。" ${d?"disabled":""}>${esc(S.pText)}</textarea>
   <p class="note" id="pcount">${cnt}字</p>
   ${d?`<div class="fb good"><h3>提案ができました</h3><p class="muted">提案の根拠は、情報カード → 要求カード → 解決策の部品、とたどれる形になっています。次のStageで、想定外のできごとが起きます。</p></div>`+nav("Stage 4へ","to:s4",true):nav("提案を確定する","decide:s3d",S.evid.length>=1&&!!S.wk)}`;
@@ -1206,7 +1236,7 @@ R.s4 = ()=>{
   <div class="say"><div class="who">${E.who}</div><b>${E.title}</b></div>
   <p>${E.text()}</p>
   ${affHtml(key)}
-  ${qh(S.ev+1,"どう対応しますか？","どの選択肢も、現実にありうる判断です。手持ちのカードに根拠があるかどうかで、通るかどうかが変わります。")}
+  ${qh(S.ev+1,"どう対応しますか？","どの選択肢も、現実にありうる判断です。手持ちのカードに根拠があるかどうかで、通るかどうかが変わります。","提案の後に、想定外のできごとが起きました。影響を受ける要求カードと、その出所を見て対応を決めます。")}
   <div class="opts">${opts.map(o=>opt("ev:"+o.id,ch===o.id,o.t,o.d+basis(o),d)).join("")}</div>
   ${d?fb+(last?`<h3>提案の文を直しますか？（任意）</h3><p class="muted">対応を踏まえて、提案の要点を書き直せます。端末の中だけに保存されます。</p><textarea class="pt" id="ptext" maxlength="300">${esc(S.pText)}</textarea><p class="note" id="pcount">${[...S.pText].length}字</p>`:""):""}
   ${d?nav(last?"結果を見る（Stage 5）":"次のできごとへ", last?"to:s5":"nextev", true):nav("決定","decide:s4",!!ch)}`;
@@ -1290,7 +1320,7 @@ function pauseNote(){
   const n=e||6;
   return `<div class="fb"><h3>ワーク ${n} / 6 が終わりました</h3><p>次は、合図があるまでお待ちください。</p>${COLLECT_URL ? `<p class="muted">${waiting()?"合図があると、下のボタンが押せるようになります。":"下のボタンで次へ進めます。"}</p>` : `<p class="muted">（試作では、そのまま次へ進めます。集計に接続した公開版では、講師の合図で次の問いが開きます。）</p>`}</div>`;
 }
-function render(){ renderChrome(); $("#app").innerHTML = R[S.screen]()+pauseNote(); syncGate(); }
+function render(){ renderChrome(); $("#app").innerHTML = resumeNote()+R[S.screen]()+pauseNote(); syncGate(); saveState(); }
 
 // ============ 操作 ============
 function toggle(arr,k,max){ const i=arr.indexOf(k); if(i>=0) arr.splice(i,1); else if(arr.length<max) arr.push(k); }
@@ -1317,8 +1347,9 @@ function act(a){
   const [k,x1,x2]=a.split(":");
   if(k==="to"){ if(gated(x1)) return; go(x1); return; }
   if(k==="back"){ back(); return; }
-  if(k==="restart"){ S=init(); history.length=0; entrySnap=JSON.stringify(S); render(); window.scrollTo(0,0); return; }
-  if(k==="nextev"){ history.push(entrySnap); S.ev++; S.decided=false; S.newCards=[]; entrySnap=JSON.stringify(S); render(); window.scrollTo(0,0); return; }
+  if(k==="reset" && !resetArmed){ resetArmed=true; const y0=window.scrollY; render(); window.scrollTo(0,y0); return; }
+  if(k==="restart" || k==="reset"){ resumed=false; resetArmed=false; S=init(); history.length=0; entrySnap=JSON.stringify(S); render(); window.scrollTo(0,0); return; }
+  if(k==="nextev"){ resumed=false; history.push(entrySnap); S.ev++; S.decided=false; S.newCards=[]; entrySnap=JSON.stringify(S); render(); window.scrollTo(0,0); return; }
   if(k==="decide"){ decide(x1); render(); return; }
   if(k==="fm") S.first = x1;
   if(k==="pb") S.prob=x1;
@@ -1343,13 +1374,16 @@ document.addEventListener("click",ev=>{
   act(b.dataset.act);
 });
 document.addEventListener("input",ev=>{
-  if(ev.target && ev.target.id==="ptext"){ S.pText=ev.target.value; const p=$("#pcount"); if(p) p.textContent=[...S.pText].length+"字"; }
+  if(ev.target && ev.target.id==="ptext"){ S.pText=ev.target.value; saveState(); const p=$("#pcount"); if(p) p.textContent=[...S.pText].length+"字"; }
 });
 $("#drawerToggle").addEventListener("click",()=>{
   const l=$("#cardList"); l.classList.toggle("hide");
   $("#drawerHint").textContent = l.classList.contains("hide")?"（タップで開く）":"（タップで閉じる）";
 });
-render();
+// 開き直したときは先頭から表示する（ブラウザのスクロール位置の復元で「前回の続きから」の表示が隠れるため）
+try{ window.history.scrollRestoration = "manual"; }catch(e){}
+loadState();
+render(); window.scrollTo(0,0);
 </script>
 </body>
 </html>
