@@ -166,7 +166,7 @@ const BUDGET = 150; // 学生課の初年度予算（万円）
 
 const KA = {
   sa:{short:"戦略分析",name:"戦略分析",text:"今の状態（現状）と、目指したい状態（将来）を比べ、その差から「本当に解くべき問題」を決めます。依頼主が口にした解決策をそのまま受け取らないことが大切です。"},
-  ra:{short:"要求分析とデザイン定義",name:"要求分析とデザイン定義",text:"集めた情報を整理して要求として書き、種類に分け、要求を満たす解決策の案（デザイン）を決めます。"},
+  ra:{short:"要求分析とデザイン定義",name:"要求分析とデザイン定義",text:"集めた情報を整理して要求として書き、要求を満たす解決策の案（デザイン）を決めます。"},
   se:{short:"ソリューション評価",name:"ソリューション評価",text:"解決策が本当に価値を生んだかを測ります。効果が出ない場合は、その原因を探して次の改善につなげます。結果によっては、最初の段階に戻ります。"},
   ba:{short:"計画とモニタリング",name:"ビジネスアナリシスの計画とモニタリング",text:"誰に・どの方法で・何を聞くかを計画し、進み具合を見て計画を直します。時間は限られているので、結果を見て見直すことも含まれます。"},
   el:{short:"引き出しとコラボレーション",name:"引き出しとコラボレーション",text:"関係者から情報を集め（引き出し）、内容を確認します。相手と方法の組み合わせによって、手に入る情報の量と深さが変わります。"},
@@ -177,7 +177,6 @@ const SCR = {
   s1:{st:1,c:["sa"],p:["el"]},
   s2a:{st:2,c:["el"],p:["ba"]},
   s2b:{st:2,c:["ba"],p:["el"]},
-  s3a:{st:3,c:["ra"],p:["rl"]},
   s3b:{st:3,c:["ra"],p:["rl"]},
   s3c:{st:3,c:["ra"],p:["rl"]},
   s3d:{st:3,c:["ra"],p:["el","ba"]},
@@ -191,11 +190,11 @@ const STAGE_TITLE = {
   4:"想定外のできごとによる要求の変更に対応する",
   5:"1年後の結果で、解決策の効果を評価する"
 };
-const BLOCK = {s1:1,s2a:2,s2b:3,s3a:4,s3b:4,s3c:5,s3d:5,s4:6};
+const BLOCK = {s1:1,s2a:2,s2b:3,s3b:4,s3c:5,s3d:5,s4:6};
 const BLOCK_END = {s1:1,s2a:2,s2b:3,s3b:4,s3d:5};
 const BLOCK_MIN = {1:5,2:5,3:5,4:5,5:10,6:5}; // 作業時間の目安（分）
 const LIT = {sa:1,el:2,ba:3,ra:4,rl:6,se:7}; // 知識エリアを紹介するブロック
-const NEXT = {intro:"s1",s1:"s2a",s2a:"s2b",s2b:"s3a",s3a:"s3b",s3b:"s3c",s3c:"s3d",s3d:"s4",s4:"s5"};
+const NEXT = {intro:"s1",s1:"s2a",s2a:"s2b",s2b:"s3b",s3b:"s3c",s3c:"s3d",s3d:"s4",s4:"s5"};
 
 const WHO = {
   student:{t:"学生",d:"学食を使う人・使わなくなった人"},
@@ -299,7 +298,6 @@ const TECH = {
 
 // ---- 要求の候補（情報カードから作れるものだけが出る。need＝この情報のどれかがあれば候補になる）----
 const RT = ["ビジネス要求","ステークホルダー要求","ソリューション要求（機能）","ソリューション要求（非機能）","移行要求"];
-const RT_WHY = ["組織（大学）が達成したい目標・守るべき条件なので「ビジネス要求」です。","特定の関係者が必要としていることなので「ステークホルダー要求」です。","システムが何をするかなので「ソリューション要求（機能）」です。","どのくらいの品質で動くか（安全性・使いやすさ・運用など）なので「ソリューション要求（非機能）」です。","今の状態から新しい状態へ移るときだけ必要なことなので「移行要求」です。"];
 const REQS = {
   g1:{t:"ピーク時の待ち時間を5分以内にする",ty:0,alt:[3],need:null},
   g2:{t:"初年度の費用を150万円以内にする",ty:0,need:null},
@@ -319,7 +317,6 @@ const REQS = {
   r_train:{t:"運用の前に、パートさん向けの手順の説明をする",ty:4,need:["kitchen","bottle"]},
   r_fund:{t:"費用を2年度に分けて計上できるようにする",ty:0,need:["budget"]}
 };
-const QUIZ_ORDER = ["g1","r_seat","g3","r_time","r_vis","r_train","r_noph","r_kit","g2"];
 
 // ---- 解決策の部品 ----
 const PARTS = {
@@ -484,6 +481,7 @@ function saveState(){
 function loadState(){
   try{
     const d = JSON.parse(localStorage.getItem(SAVE_KEY) || "null");
+    if(d && d.S && d.S.screen === "s3a") d.S.screen = "s3b";
     if(!d || d.v !== SAVE_VER || !d.S || !R[d.S.screen]) return;
     if(Array.isArray(d.q) && d.q.length){ sendQ.push(...d.q); flush(); }
     if(d.S.screen === "intro") return;
@@ -524,7 +522,7 @@ const mustAny = reqs => reqs.some(mustHas);
 function addNew(keys){ S.newCards = keys.slice(); }
 const isRight = (id,j)=> j===REQS[id].ty || (REQS[id].alt||[]).includes(j);
 const tidy = id => S.quiz[id]!==undefined && !isRight(id,S.quiz[id]); // 分類を外した要求＝要整理
-const typeLabel = id => tidy(id) ? "種類：未確定（要整理）" : RT[REQS[id].ty];
+const typeLabel = id => RT[REQS[id].ty];
 
 const itPart = ()=> hasPart("app") ? "app" : hasPart("visual") ? "visual" : null;
 function focalPart(P){ if(S.center && P.includes(S.center)) return S.center; return P.filter(k=>k!=="pilot").sort((a,b)=>PARTS[b].cost-PARTS[a].cost)[0]||null; }
@@ -608,7 +606,6 @@ function go(screen){
   resumed = false;
   history.push(entrySnap);
   S.screen = screen; S.decided = false; S.newCards = [];
-  if(screen==="s3a"){ S.quizIds = QUIZ_ORDER.filter(reqAvail).slice(0,3); }
   if(screen==="s4"){ S.events = buildEvents(); S.ev = 0; report([{q:"events",v:S.events.slice()}]); }
   if(screen==="s5"){ const e=evaluate(); report([{q:"end",v:{e:e.ending,eff:e.eff,sat:e.sat,cost:e.cost,risk:e.risk}}]); }
   entrySnap = JSON.stringify(S);
@@ -948,7 +945,7 @@ const cardHtml = key => infoCardHtml(cardOf(key));
 const newCardsHtml = ()=> S.newCards.length ? `<h3>新しく手持ちに入った情報カード</h3>`+S.newCards.map(cardHtml).join("") : "";
 function reqCardHtml(id,pri){
   const chg=S.chg.filter(z=>z.req===id).map(z=>`${z.st}（${z.ev}）`).join(" → ");
-  return `<div class="reqcard"><b>📋 要求カード｜${tidy(id)?"種類：要整理":RT[REQS[id].ty]}${pri?`｜優先順位：${pri}`:""}</b>${esc(REQS[id].t)}<span class="meta">${esc(reqSource(id))}${chg?`<br>変更履歴：${esc(chg)}`:""}</span></div>`;
+  return `<div class="reqcard"><b>📋 要求カード${pri?`｜優先順位：${pri}`:""}</b>${esc(REQS[id].t)}<span class="meta">${esc(reqSource(id))}${chg?`<br>変更履歴：${esc(chg)}`:""}</span></div>`;
 }
 function reqCards(){
   const cs=[];
@@ -1094,27 +1091,7 @@ R.s2b = ()=>{
   <div class="opts">${Object.entries(GAPS).map(([k,g])=>opt("gp:"+k,S.gap===k,g.t,"",d)).join("")}${opt("gp:none",S.gap==="none","足りない点は特にない","",d)}</div>
   ${qh(2,"誰に、どの方法で聞きますか？","","見つけた足りない点を補うために、残りの2回で聞く相手と方法を選びます。")}
   ${d?"":matrixHtml(2)}
-  ${d?fb+nav("Stage 3へ","to:s3a",true):nav("この2回を実施する","decide:s2b",!!S.gap&&S.plan.length===2)}`;
-};
-
-R.s3a = ()=>{
-  const d=S.decided;
-  const done=S.quizIds.every(id=>S.quiz[id]!==undefined);
-  const right=S.quizIds.filter(id=>isRight(id,S.quiz[id])).length;
-  const items=S.quizIds.map((id,i)=>{
-    const r=REQS[id], ok=isRight(id,S.quiz[id]);
-    return `<div class="quiz"><div class="q">${i+1}. 「${r.t}」</div><div class="src">${esc(reqSource(id))}</div><div class="chips">${RT.map((t,j)=>{
-      let cls=S.quiz[id]===j?"sel":"";
-      if(d){ if(isRight(id,j)) cls="right"; else if(S.quiz[id]===j) cls="wrong"; }
-      return `<button class="chip ${cls}" data-act="q:${id}:${j}" ${d?"disabled":""}>${t}</button>`;}).join("")}</div>
-      ${d?`<div class="ans">${ok?"⭕":"▲ 要整理"}　${RT_WHY[r.ty]}${ok&&S.quiz[id]!==r.ty?`この要求は「${RT[S.quiz[id]]}」としても扱えます。`:""}</div>`:""}</div>`;
-  }).join("");
-  return `${stHead()}${kaBoxes()}
-  <p>手持ちの情報カードから、要求カードを作ります。要求カードには、<b>出所</b>（元になった情報カード）と<b>種類</b>が付きます。聞いていない相手のことは、要求の候補に出てきません。</p>
-  <p class="muted">今の手持ちから作れる要求の候補は${reqList().length}件です。そのうち3件を、種類に分けてみましょう。</p>
-  ${qh("1〜3","次の要求は、どの種類にあたりますか？","","要求を種類に分けると、誰のための要求か、何がどれだけ必要かが整理できます。")}
-  ${items}
-  ${d?`<div class="fb ${right>=2?"good":"warn"}"><h3>${right} / 3 件を整理できました</h3><p>種類を整理できなかった要求には「要整理」の印がつきます。カードは使えますが、種類が未確定なので、Mustにしても、解決策の組み合わせが満たすかどうかを判定できません（判定は「？」になります）。</p><p class="muted">種類に分けると、「誰のための要求か」「システムに何をさせるか」「どのくらいの品質が必要か」が整理できます。</p></div>`+nav("次へ（優先順位をつける）","to:s3b",true):nav("答え合わせ","decide:s3a",done)}`;
+  ${d?fb+nav("Stage 3へ","to:s3b",true):nav("この2回を実施する","decide:s2b",!!S.gap&&S.plan.length===2)}`;
 };
 
 R.s3b = ()=>{
@@ -1130,7 +1107,7 @@ R.s3b = ()=>{
   <p>要求カードに、優先順位をつけます。手持ちの情報から作れる要求は${cand.length}件あります。</p>
   ${qh(1,"どの要求をMustにしますか？","","集めた情報から、要求の候補ができました。全部は実現できません。そこで、解決策が必ず満たす要求「Must」を決めます。")}
   <p class="muted">選択中：${S.musts.length} / 3</p>
-  <div class="opts">${cand.map(r=>opt("mu:"+r,S.musts.includes(r),REQS[r].t,typeLabel(r)+"｜"+reqSource(r),d)).join("")}</div>
+  <div class="opts">${cand.map(r=>opt("mu:"+r,S.musts.includes(r),REQS[r].t,reqSource(r),d)).join("")}</div>
   ${qh(2,"どの要求を、今回はやらない（Won't）ことにしますか？","","やらないことを先に決めておくと、後から範囲が広がるのを防げます。Must以外から「今回はやらない（Won't）」を1つ選びます。")}
   <div class="chips">${other.map(r=>chip("wn:"+r,S.wont===r,REQS[r].t,d,"sq")).join("")}${chip("wn:none",S.wont==="none","Won'tにするものはない",d,"sq")}</div>
   ${qh(3,"Mustを、何を基準に決めましたか？","","Mustにした理由を関係者に説明できるように、優先順位をつけた基準をはっきりさせます。")}
@@ -1197,7 +1174,7 @@ R.s3d = ()=>{
   <div class="opts">${ic.map(k=>opt("ev1:"+k.key,S.evid.includes(k.key),esc(k.label),esc(k.text)+"　（"+(k.n||"")+"・"+(k.dep||"")+"）",d||(!S.evid.includes(k.key)&&S.evid.length>=3))).join("")}</div>
   ${qh(2,"提案を通すために、この弱点にどう対応しますか？","","提案を課長に出す前に、聞いていない相手がいるなどの弱点が見つかりました。")}
   ${S.evid.length?wkBlock:`<p class="muted">根拠のカードを選ぶと、弱点が出ます。</p>`}
-  ${qh(3,"何をするか、なぜか、弱点にどう備えるかを、100字程度で書いてください","上の選択を、自分の言葉でまとめます。この文章は端末の中だけに保存され、サーバーには送られません。","課長がすぐ判断できるように、提案の要点をまとめます。")}
+  ${qh(3,"時間があれば、どういう提案をするかを書いてみてください（任意）","書かなくても、次へ進めます。何をするか、なぜか、弱点にどう備えるかを自分の言葉でまとめると、提案が整理できます。この文章は端末の中だけに保存され、サーバーには送られません。","課長がすぐ判断できるように、提案の要点をまとめます。")}
   <textarea class="pt" id="ptext" maxlength="300" placeholder="例：○○を中心に、△△を組み合わせて提案する。根拠は……。弱点は……なので、……する。" ${d?"disabled":""}>${esc(S.pText)}</textarea>
   <p class="note" id="pcount">${cnt}字</p>
   ${d?`<div class="fb good"><h3>提案ができました</h3><p class="muted">提案の根拠は、情報カード → 要求カード → 解決策の部品、とたどれる形になっています。次のStageで、想定外のできごとが起きます。</p></div>`+nav("Stage 4へ","to:s4",true):nav("提案を確定する","decide:s3d",S.evid.length>=1&&!!S.wk)}`;
@@ -1251,13 +1228,12 @@ R.s5 = ()=>{
   const costPct=Math.min(100,Math.round(e.cost/(BUDGET*2)*100));
   const costColor=e.cost<=BUDGET*0.6?"var(--good)":e.cost<=BUDGET?"var(--warn)":"var(--bad)";
   const evLog=S.events.map(k=>{const o=EVENTS[k].opts().find(z=>z.id===S.evChoice[k]);return `${EVENTS[k].title} → ${o?o.t:"-"}`;}).join("<br>");
-  const right=S.quizIds.filter(id=>isRight(id,S.quiz[id])).length;
   const ic=infoCards();
   const F=FIRST[S.first];
   const log=[
     ["1","戦略分析（＋引き出し）",`最初の一手：${F.t}／問題：${GOALS[S.prob].t}／指標：${MEAS[S.measure]}`],
     ["2","計画とモニタリング／引き出しとコラボレーション",`知りたいこと：${PUR[S.purpose].t}／聞き取り：${S.iv.map(k=>cardOf(k).label).join("、")}／計画の見直しで挙げた足りない点：${S.gap==="none"?"なし":GAPS[S.gap].t}`],
-    ["3","要求分析とデザイン定義（＋要求の管理）",`要求の分類 ${right}/3（要整理：${S.quizIds.filter(tidy).length}件）／Must：${S.musts.map(r=>REQS[r].t).join("、")}／Won't：${S.wont&&S.wont!=="none"?REQS[S.wont].t:"なし"}／部品：${S.parts.map(k=>PARTS[k].s+(k===S.center?"（中心）":"")).join("＋")}`],
+    ["3","要求分析とデザイン定義（＋要求の管理）",`Must：${S.musts.map(r=>REQS[r].t).join("、")}／Won't：${S.wont&&S.wont!=="none"?REQS[S.wont].t:"なし"}／部品：${S.parts.map(k=>PARTS[k].s+(k===S.center?"（中心）":"")).join("＋")}`],
     ["4","要求ライフサイクル管理",evLog],
     ["5","ソリューション評価",en.t]
   ];
@@ -1265,7 +1241,7 @@ R.s5 = ()=>{
     ["戦略分析","最初の一手・問題の捉え方・指標を決めた：3つの判断"],
     ["計画とモニタリング","聞き取りの計画4回、見直し1回、追加2回"],
     ["引き出しとコラボレーション",`情報カード ${ic.length}枚（最初の一手：${F.label}）`],
-    ["要求分析とデザイン定義",`要求の分類3問、部品の組み合わせ${S.parts.length}つ、提案の骨組み`],
+    ["要求分析とデザイン定義",`Must・Won'tの決定、部品の組み合わせ${S.parts.length}つ、提案の骨組み`],
     ["要求ライフサイクル管理",`Must ${S.musts.length}件、変更への対応 ${S.events.length}件、要求カード ${reqCards().length}枚`],
     ["ソリューション評価","この結果の確認（1回）"]
   ];
@@ -1333,7 +1309,6 @@ function decide(scr){
     S.iv=S.iv.concat(S.plan); addNew(S.plan); S.gapAfter=gapNow();
     report([{q:"gp",v:S.gap},{q:"ad",v:S.plan.slice()}]); S.plan=[];
   }
-  if(scr==="s3a") report([{q:"qz",v:S.quizIds.map(id=>id+"="+S.quiz[id])}]);
   if(scr==="s3b") report([{q:"mu",v:S.musts.slice()},{q:"wn",v:S.wont},{q:"cr",v:S.crit}]);
   if(scr==="s3c") report([{q:"pa",v:S.parts.slice()},{q:"ce",v:S.center},{q:"wo",v:S.worry}]);
   if(scr==="s3d") report([{q:"evd",v:S.evid.slice()},{q:"wk",v:S.wk}]);
@@ -1357,7 +1332,6 @@ function act(a){
   if(k==="pu") S.purpose=x1;
   if(k==="pl") toggle(S.plan,x1,S.screen==="s2a"?4:2);
   if(k==="gp") S.gap=x1;
-  if(k==="q") S.quiz[x1]=+x2;
   if(k==="mu") toggle(S.musts,x1,3);
   if(k==="wn") S.wont=x1;
   if(k==="cr") S.crit=x1;
