@@ -419,7 +419,7 @@ window.addEventListener("online",flush);
 // 受付中は、各ワークの終わりで講師が「次を開く」を押すまで先へ進めない。
 // 待っている間だけ、COLLECT_URL?m=state を約10秒おきに確認する。確認が3回続けて失敗したら、待たずに進める。
 const BLK_OF = scr => scr==="s5" ? 7 : (BLOCK[scr]||0);
-const GATE = {known:false, open:false, n:0, fail:0, free:false, timer:null, busy:false};
+const GATE = {known:false, open:false, n:0, fail:0, free:false, timer:null, busy:false, checking:false};
 function gated(target){
   if(!COLLECT_URL || GATE.free) return false;
   const need = BLK_OF(target);
@@ -434,9 +434,11 @@ function pendingTarget(){
   return null;
 }
 function waiting(){ const t = pendingTarget(); return !!t && gated(t); }
+// 次へ進むと別のワークに入る地点（導入・各ワークの終わり）にいるか。受付停止中でも、受付が始まったことに気づけるよう、この間は確認を続ける
+function atGate(){ const t = pendingTarget(); return !!t && !!COLLECT_URL && !GATE.free && BLK_OF(t) > BLK_OF(S.screen); }
 function pollGate(){
   GATE.timer = null;
-  if(GATE.busy || !COLLECT_URL || GATE.free || !waiting()) return;
+  if(GATE.busy || !COLLECT_URL || GATE.free || !atGate()) return;
   GATE.busy = true;
   const was = waiting();
   fetch(COLLECT_URL+"?m=state", {cache:"no-store"}).then(r=>r.json()).then(j=>{
@@ -450,7 +452,7 @@ function pollGate(){
   });
 }
 function syncGate(){
-  if(!waiting()){ clearTimeout(GATE.timer); GATE.timer = null; return; }
+  if(!atGate()){ clearTimeout(GATE.timer); GATE.timer = null; return; }
   if(GATE.timer || GATE.busy) return;
   const wait = !GATE.known ? 0 : GATE.fail ? 3000+Math.random()*2000 : 7000+Math.random()*6000;
   GATE.timer = setTimeout(pollGate, wait);
@@ -1320,7 +1322,22 @@ function decide(scr){
 }
 function act(a){
   const [k,x1,x2]=a.split(":");
-  if(k==="to"){ if(gated(x1)) return; go(x1); return; }
+  if(k==="to"){
+    if(gated(x1)) return;
+    // 受付停止中と分かっている端末は、先へ進む前に一度だけ最新の状態を確かめる（受付が始まっていれば待機に戻す）
+    if(COLLECT_URL && !GATE.free && GATE.known && !GATE.open && BLK_OF(x1) > BLK_OF(S.screen)){
+      if(GATE.checking) return; GATE.checking = true;
+      const ac = new AbortController(), tm = setTimeout(()=>ac.abort(), 4000);
+      fetch(COLLECT_URL+"?m=state", {cache:"no-store", signal:ac.signal}).then(r=>r.json()).then(j=>{
+        if(j && j.ok){ GATE.open = !!j.open; GATE.n = +j.released || 0; }
+      }).catch(()=>{}).then(()=>{
+        clearTimeout(tm); GATE.checking = false;
+        if(gated(x1)){ const y0=window.scrollY; render(); window.scrollTo(0,y0); } else go(x1);
+      });
+      return;
+    }
+    go(x1); return;
+  }
   if(k==="back"){ back(); return; }
   if(k==="reset" && !resetArmed){ resetArmed=true; const y0=window.scrollY; render(); window.scrollTo(0,y0); return; }
   if(k==="restart" || k==="reset"){ resumed=false; resetArmed=false; S=init(); history.length=0; entrySnap=JSON.stringify(S); render(); window.scrollTo(0,0); return; }
